@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tocify — Smart PDF TOC, Bookmarks & Chapter</title>
+
+  <!-- Google Fonts: Nunito (cute rounded headings) & Inter (clean UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Nunito', 'sans-serif'],
+          },
+          colors: {
+            lavender: { 50: '#f5f3ff', 100: '#ede9fe', 200: '#ddd6fe', 400: '#a78bfa', 500: '#8b5cf6', 600: '#7c3aed', 700: '#6d28d9' },
+            peach: { 100: '#ffe4e6', 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
+            mint: { 100: '#d1fae5', 400: '#34d399', 500: '#10b981', 600: '#059669' },
+            skycute: { 100: '#e0f2fe', 400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7' }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- PDF.js, pdf-lib, and JSZip via reliable CDNs -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    /* Tactile Claymorphism & 3D Cute Styles */
+    :root {
+      --bg-gradient-light: radial-gradient(circle at 12% 18%, #f3e8ff 0%, transparent 45%),
+                           radial-gradient(circle at 88% 12%, #ffe4e6 0%, transparent 40%),
+                           radial-gradient(circle at 50% 90%, #e0f2fe 0%, transparent 50%),
+                           #faf8ff;
+      --bg-gradient-dark: radial-gradient(circle at 12% 18%, rgba(124, 58, 237, 0.22) 0%, transparent 45%),
+                          radial-gradient(circle at 88% 12%, rgba(244, 63, 94, 0.16) 0%, transparent 40%),
+                          radial-gradient(circle at 50% 90%, rgba(14, 165, 233, 0.16) 0%, transparent 50%),
+                          #0f1020;
+    }
+
+    body {
+      background: var(--bg-gradient-light);
+      min-height: 100vh;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    html.dark body {
+      background: var(--bg-gradient-dark);
+    }
+
+    /* Claymorphic 3D Card */
+    .clay-card {
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(14px);
+      border: 2px solid rgba(255, 255, 255, 0.9);
+      box-shadow:
+        0 14px 32px -8px rgba(124, 58, 237, 0.12),
+        0 4px 10px -2px rgba(0, 0, 0, 0.04),
+        inset 0 2px 4px rgba(255, 255, 255, 0.95);
+    }
+
+    html.dark .clay-card {
+      background: rgba(26, 28, 48, 0.84);
+      border: 2px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 16px 36px -8px rgba(0, 0, 0, 0.55),
+        inset 0 1px 2px rgba(255, 255, 255, 0.08);
+    }
+
+    /* 3D Pushable Button */
+    .btn-3d {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, filter 0.15s ease;
+      position: relative;
+      user-select: none;
+    }
+    .btn-3d:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.03);
+    }
+    .btn-3d:active:not(:disabled) {
+      transform: translateY(2px);
+    }
+    .btn-3d:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary-3d {
+      background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #5b21b6, 0 10px 20px -4px rgba(124, 58, 237, 0.45);
+    }
+    .btn-primary-3d:active:not(:disabled) {
+      box-shadow: 0 2px 0 #5b21b6, 0 4px 10px -2px rgba(124, 58, 237, 0.35);
+    }
+
+    .btn-mint-3d {
+      background: linear-gradient(135deg, #34d399, #10b981);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #047857, 0 10px 20px -4px rgba(16, 185, 129, 0.4);
+    }
+    .btn-mint-3d:active:not(:disabled) {
+      box-shadow: 0 2px 0 #047857, 0 4px 10px -2px rgba(16, 185, 129, 0.3);
+    }
+
+    .btn-peach-3d {
+      background: linear-gradient(135deg, #fb7185, #f43f5e);
+      color: #ffffff;
+      box-shadow: 0 5px 0 #be123c, 0 10px 20px -4px rgba(244, 63, 94, 0.4);
+    }
+    .btn-peach-3d:active:not(:disabled) {
+      box-shadow: 0 2px 0 #be123c, 0 4px 10px -2px rgba(244, 63, 94, 0.3);
+    }
+
+    .btn-soft-3d {
+      background: #ffffff;
+      color: #4c1d95;
+      border: 2px solid #ede9fe;
+      box-shadow: 0 4px 0 #ddd6fe, 0 6px 14px -4px rgba(124, 58, 237, 0.15);
+    }
+    .btn-soft-3d:active:not(:disabled) {
+      box-shadow: 0 1px 0 #ddd6fe;
+    }
+    html.dark .btn-soft-3d {
+      background: #252847;
+      color: #e9d5ff;
+      border: 2px solid #3b3f6b;
+      box-shadow: 0 4px 0 #16182c, 0 6px 14px -4px rgba(0, 0, 0, 0.4);
+    }
+    html.dark .btn-soft-3d:active:not(:disabled) {
+      box-shadow: 0 1px 0 #16182c;
+    }
+
+    /* Floating & Bobbing Animations */
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-12px) rotate(4deg); }
+    }
+    @keyframes floatReverse {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(10px) rotate(-5deg); }
+    }
+    @keyframes popIn {
+      0% { opacity: 0; transform: scale(0.95) translateY(10px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes stripeMove {
+      0% { background-position: 0 0; }
+      100% { background-position: 40px 0; }
+    }
+
+    .animate-float-slow { animation: floatSlow 5.5s ease-in-out infinite; }
+    .animate-float-reverse { animation: floatReverse 6.5s ease-in-out infinite; }
+    .animate-pop-in { animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    .progress-stripes {
+      background-image: linear-gradient(
+        45deg,
+        rgba(255, 255, 255, 0.25) 25%,
+        transparent 25%,
+        transparent 50%,
+        rgba(255, 255, 255, 0.25) 50%,
+        rgba(255, 255, 255, 0.25) 75%,
+        transparent 75%,
+        transparent
+      );
+      background-size: 40px 40px;
+      animation: stripeMove 1.1s linear infinite;
+    }
+
+    /* Dragover bouncy highlight */
+    .dropzone-active {
+      transform: scale(1.02);
+      border-color: #8b5cf6 !important;
+      background: rgba(139, 92, 246, 0.08) !important;
+    }
+
+    /* Custom cute scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.28); border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.5); }
+  </style>
+</head>
+<body class="text-slate-800 dark:text-slate-100 antialiased selection:bg-lavender-200 dark:selection:bg-lavender-700">
+
+  <!-- ==================== TOP NAVIGATION BAR ==================== -->
+  <header class="sticky top-0 z-40 px-3 sm:px-6 pt-3 pb-2">
+    <nav class="clay-card max-w-[1600px] mx-auto rounded-3xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand Logo -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-lavender-400 via-lavender-500 to-peach-400 flex items-center justify-center shadow-lg shadow-lavender-500/30 text-white font-display font-black text-xl select-none">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-black text-xl leading-none tracking-tight bg-gradient-to-r from-lavender-600 to-peach-500 dark:from-lavender-400 dark:to-peach-400 bg-clip-text text-transparent">
+            Tocify
+          </h1>
+          <p id="navFileName" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 truncate max-w-[160px] sm:max-w-[240px]">
+            Smart PDF TOC & Splitter
+          </p>
+        </div>
+      </div>
+
+      <!-- Workspace Action Controls (Hidden on Upload/Processing views) -->
+      <div id="workspaceNavActions" class="hidden flex-wrap items-center gap-2 order-3 lg:order-2 w-full lg:w-auto justify-center lg:justify-end">
+        <!-- Undo / Redo Group -->
+        <div class="flex items-center gap-1.5 bg-slate-100/80 dark:bg-slate-800/80 p-1 rounded-2xl">
+          <button id="btnUndo" title="Undo (Ctrl+Z)" class="btn-3d px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a5 5 0 015 5v2M3 10l5-5m-5 5l5 5"/></svg>
+            <span class="hidden sm:inline">Undo</span>
+          </button>
+          <span id="historyBadge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-lavender-100 dark:bg-lavender-900/60 text-lavender-700 dark:text-lavender-300">1/1</span>
+          <button id="btnRedo" title="Redo (Ctrl+Y)" class="btn-3d px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold flex items-center gap-1 shadow-sm">
+            <span class="hidden sm:inline">Redo</span>
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 10H11a5 5 0 00-5 5v2m15-7l-5-5m5 5l-5 5"/></svg>
+          </button>
+        </div>
+
+        <!-- Reset -->
+        <button id="btnReset" title="Reset to initial upload screen" class="btn-3d btn-soft-3d px-3 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+          <span>Reset</span>
+        </button>
+
+        <!-- Split Chapters -->
+        <button id="btnOpenSplit" class="btn-3d btn-mint-3d px-3.5 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+          <span>Split Chapters</span>
+        </button>
+
+        <!-- Download PDF -->
+        <button id="btnDownloadPdf" class="btn-3d btn-primary-3d px-4 py-2 rounded-2xl text-xs font-bold flex items-center gap-1.5">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+          <span>Download PDF</span>
+        </button>
+      </div>
+
+      <!-- Theme Switcher Pill (Auto / Light / Dark) -->
+      <div class="flex items-center bg-slate-100/90 dark:bg-slate-800/90 p-1 rounded-2xl order-2 lg:order-3" role="group" aria-label="Theme Switcher">
+        <button data-theme="auto" class="theme-btn px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1">
+          <span>Auto</span>
+        </button>
+        <button data-theme="light" class="theme-btn px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1" title="Light Mode">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button data-theme="dark" class="theme-btn px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1" title="Dark Mode">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ==================== MAIN CONTENT AREA ==================== -->
+  <main class="max-w-[1600px] mx-auto px-3 sm:px-6 py-4">
+
+    <!-- ========== VIEW 1: UPLOAD SCREEN ========== -->
+    <section id="viewUpload" class="relative min-h-[78vh] flex flex-col items-center justify-center py-8 animate-pop-in">
+      <!-- Cute Floating Decorative Shapes -->
+      <div class="pointer-events-none hidden md:block absolute top-10 left-12 w-16 h-16 rounded-3xl bg-gradient-to-br from-lavender-300 to-lavender-500 opacity-30 blur-[1px] animate-float-slow"></div>
+      <div class="pointer-events-none hidden md:block absolute bottom-16 right-16 w-20 h-20 rounded-full bg-gradient-to-br from-peach-300 to-peach-500 opacity-30 blur-[1px] animate-float-reverse"></div>
+      <div class="pointer-events-none hidden md:block absolute top-28 right-24 w-12 h-12 rounded-2xl bg-gradient-to-br from-mint-300 to-skycute-400 opacity-35 animate-float-slow"></div>
+
+      <!-- Hero Copy -->
+      <div class="text-center max-w-2xl mx-auto mb-8 px-2">
+        <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-lavender-100/90 dark:bg-lavender-900/50 text-lavender-700 dark:text-lavender-300 text-xs font-bold mb-4 shadow-sm">
+          <span>✨ 100% Client-Side & Private</span>
+        </div>
+        <h2 class="font-display font-black text-4xl sm:text-5xl tracking-tight mb-3 leading-tight">
+          Make your OCR PDF
+          <span class="bg-gradient-to-r from-lavender-600 via-peach-500 to-skycute-500 bg-clip-text text-transparent">clickable & splittable</span>
+        </h2>
+        <p class="text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed">
+          Tocify automatically detects your PDF's Table of Contents, turns it into clickable internal links, embeds Adobe Acrobat-compatible bookmarks, and splits books into chapters in seconds.
+        </p>
+      </div>
+
+      <!-- Tactile Drag & Drop Zone -->
+      <div id="dropZone" tabindex="0" role="button" aria-label="Upload PDF file"
+           class="clay-card w-full max-w-xl rounded-[28px] p-8 sm:p-12 text-center cursor-pointer border-2 border-dashed border-lavender-300 dark:border-lavender-700 hover:border-lavender-500 transition-all duration-200 group">
+        <input id="fileInput" type="file" accept="application/pdf,.pdf" class="hidden" />
+
+        <div class="w-20 h-20 mx-auto mb-5 rounded-3xl bg-gradient-to-br from-lavender-100 to-peach-100 dark:from-lavender-900/60 dark:to-peach-900/40 flex items-center justify-center shadow-inner group-hover:scale-110 transition-transform duration-300">
+          <svg class="w-10 h-10 text-lavender-600 dark:text-lavender-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+          </svg>
+        </div>
+
+        <h3 class="font-display font-extrabold text-xl sm:text-2xl mb-1.5">Drop your OCR'd PDF here</h3>
+        <p class="text-slate-500 dark:text-slate-400 text-sm mb-6">or click anywhere in this box to browse from your device</p>
+
+        <span class="btn-3d btn-primary-3d inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-bold">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          Choose PDF File
+        </span>
+      </div>
+
+      <!-- Try with Sample Book PDF -->
+      <div class="mt-6 flex flex-col sm:flex-row items-center gap-3">
+        <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">Don't have a PDF handy?</span>
+        <button id="btnSamplePdf" class="btn-3d btn-soft-3d px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold flex items-center gap-2">
+          <span>📚</span>
+          <span>Try with a Sample Book PDF</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ========== VIEW 2: PROCESSING SCREEN ========== -->
+    <section id="viewProcessing" class="hidden min-h-[75vh] flex flex-col items-center justify-center py-10 animate-pop-in">
+      <div class="clay-card w-full max-w-lg rounded-[28px] p-8 sm:p-10 text-center">
+        <!-- Animated Book Loader -->
+        <div class="w-24 h-24 mx-auto mb-6 rounded-3xl bg-gradient-to-br from-lavender-500 to-peach-400 flex items-center justify-center shadow-xl shadow-lavender-500/30 animate-float-slow">
+          <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/>
+          </svg>
+        </div>
+
+        <h3 class="font-display font-black text-2xl mb-2">Analyzing your PDF...</h3>
+        <p id="processingStatus" class="text-sm font-medium text-slate-500 dark:text-slate-400 mb-6 min-h-[20px]">
+          Loading document...
+        </p>
+
+        <!-- Striped Progress Bar -->
+        <div class="w-full h-5 bg-slate-200/80 dark:bg-slate-800 rounded-full overflow-hidden p-1 shadow-inner">
+          <div id="processingBar" class="h-full w-[5%] rounded-full bg-gradient-to-r from-lavender-500 via-peach-400 to-mint-400 progress-stripes transition-all duration-300"></div>
+        </div>
+        <div class="mt-2.5 flex justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
+          <span>Tocify Engine</span>
+          <span id="processingPercent">0%</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== VIEW 3: WORKSPACE (PREVIEW + TOC EDITOR) ========== -->
+    <section id="viewWorkspace" class="hidden animate-pop-in">
+      <!-- Mobile Tab Switcher (Visible only on < lg screens) -->
+      <div class="lg:hidden flex items-center gap-2 mb-3 bg-white/70 dark:bg-slate-800/70 p-1.5 rounded-2xl shadow-sm">
+        <button id="tabMobilePreview" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-lavender-500 text-white shadow">
+          📄 PDF Preview
+        </button>
+        <button id="tabMobileEditor" class="flex-1 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300">
+          ✨ TOC Editor
+        </button>
+      </div>
+
+      <!-- Split Grid -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+        <!-- LEFT PANEL: LIVE PDF PREVIEW -->
+        <div id="panelPreview" class="lg:col-span-7 clay-card rounded-[26px] p-3 sm:p-4 flex flex-col h-[78vh] lg:h-[82vh]">
+          <!-- Preview Header Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pb-3 mb-2 border-b border-slate-200/70 dark:border-slate-700/70">
+            <div class="flex items-center gap-2">
+              <span class="font-display font-extrabold text-sm">Live PDF Preview</span>
+              <span id="pageCountPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-skycute-100 dark:bg-skycute-900/40 text-skycute-600 dark:text-skycute-300">0 pages</span>
+              <span id="rebuildingPill" class="hidden items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 animate-pulse">
+                ⚡ Rebuilding...
+              </span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnToggleCanvasMode" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-lavender-100 dark:hover:bg-lavender-900/50 transition-colors" title="Switch between Browser PDF Viewer and Canvas Preview (great for mobile)">
+                📱 Canvas View
+              </button>
+              <button id="btnOpenNewTab" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-lavender-100 dark:hover:bg-lavender-900/50 transition-colors">
+                ↗ New Tab
+              </button>
+            </div>
+          </div>
+
+          <!-- Native Browser PDF Viewer (Iframe) -->
+          <div id="iframeContainer" class="relative flex-1 rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60">
+            <iframe id="pdfPreviewFrame" type="application/pdf" class="w-full h-full border-0" title="Live PDF Preview"></iframe>
+          </div>
+
+          <!-- Mobile / Fallback Canvas Viewer -->
+          <div id="canvasContainer" class="hidden flex-1 flex flex-col rounded-2xl overflow-hidden bg-slate-100 dark:bg-slate-900 border border-slate-200/60 dark:border-slate-700/60">
+            <div class="flex items-center justify-between px-3 py-2 bg-white/80 dark:bg-slate-800/80 border-b border-slate-200/60 dark:border-slate-700/60">
+              <button id="btnPrevCanvasPage" class="px-3 py-1 rounded-xl text-xs font-bold bg-lavender-100 dark:bg-lavender-900/50 text-lavender-700 dark:text-lavender-300">← Prev</button>
+              <span id="canvasPageIndicator" class="text-xs font-bold">Page 1 / 1</span>
+              <button id="btnNextCanvasPage" class="px-3 py-1 rounded-xl text-xs font-bold bg-lavender-100 dark:bg-lavender-900/50 text-lavender-700 dark:text-lavender-300">Next →</button>
+            </div>
+            <div class="flex-1 overflow-auto p-3 flex justify-center items-start">
+              <canvas id="pdfCanvasPreview" class="max-w-full rounded-xl shadow-md"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT PANEL: ADVANCED TOC EDITOR -->
+        <div id="panelEditor" class="hidden lg:flex lg:col-span-5 clay-card rounded-[26px] p-4 flex-col h-[78vh] lg:h-[82vh]">
+          <!-- Editor Header & Quick Tools -->
+          <div class="pb-3 mb-3 border-b border-slate-200/70 dark:border-slate-700/70 space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="font-display font-extrabold text-base">Table of Contents</h3>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">Edits auto-rebuild bookmarks & clickable links</p>
+              </div>
+              <button id="btnAddEntry" class="btn-3d btn-primary-3d px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1">
+                <span>+</span> Add Entry
+              </button>
+            </div>
+
+            <!-- Tools Grid: Page Offset, Clickable Links Toggle, Re-scan -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <!-- Page Offset Control -->
+              <div class="flex items-center justify-between bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 rounded-2xl">
+                <span class="text-xs font-bold text-slate-600 dark:text-slate-300" title="Shift all target PDF pages by this offset (e.g., if printed page 1 is PDF page 5, set offset to +4)">Page Offset</span>
+                <div class="flex items-center gap-1">
+                  <button id="btnOffsetDec" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-700 font-bold text-sm shadow-sm hover:bg-lavender-100">−</button>
+                  <input id="inputPageOffset" type="number" value="0" class="w-11 text-center text-xs font-bold bg-transparent focus:outline-none" />
+                  <button id="btnOffsetInc" class="w-6 h-6 rounded-lg bg-white dark:bg-slate-700 font-bold text-sm shadow-sm hover:bg-lavender-100">+</button>
+                </div>
+              </div>
+
+              <!-- Clickable TOC Links Toggle -->
+              <label class="flex items-center justify-between bg-slate-100/80 dark:bg-slate-800/80 px-3 py-2 rounded-2xl cursor-pointer select-none">
+                <span class="text-xs font-bold text-slate-600 dark:text-slate-300">Clickable TOC</span>
+                <input id="toggleClickableLinks" type="checkbox" checked class="w-4 h-4 accent-lavender-500 rounded cursor-pointer" />
+              </label>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+              <span id="tocStatsLabel" class="text-[11px] font-bold text-lavender-600 dark:text-lavender-400">0 entries detected</span>
+              <button id="btnRescanToc" class="text-[11px] font-bold text-slate-500 hover:text-lavender-600 dark:hover:text-lavender-400 underline underline-offset-2">
+                ↻ Re-scan TOC
+              </button>
+            </div>
+          </div>
+
+          <!-- Empty / Info Banner -->
+          <div id="emptyTocBanner" class="hidden mb-3 p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200">
+            <strong>No TOC detected automatically.</strong> No worries! Click <em>+ Add Entry</em> above to build your clickable bookmarks and chapters manually.
+          </div>
+
+          <!-- Interactive TOC Tree List -->
+          <div id="tocListContainer" class="flex-1 overflow-y-auto pr-1 space-y-2">
+            <!-- Dynamically populated TOC items -->
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== SPLIT CHAPTERS MODAL ==================== -->
+  <div id="splitModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-lg rounded-[28px] p-6 animate-pop-in max-h-[88vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-display font-black text-xl">✂️ Split PDF into Chapters</h3>
+        <button id="btnCloseSplitModal" class="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center font-bold hover:bg-peach-100 hover:text-peach-600">✕</button>
+      </div>
+
+      <!-- Granularity Selector -->
+      <div class="grid grid-cols-2 gap-2 mb-4">
+        <button data-split-mode="level1" class="split-mode-btn p-3 rounded-2xl border-2 text-left transition-all border-lavender-500 bg-lavender-50 dark:bg-lavender-900/40">
+          <div class="text-xs font-extrabold">Top-Level Chapters</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Split by Level 1 only</div>
+        </button>
+        <button data-split-mode="all" class="split-mode-btn p-3 rounded-2xl border-2 text-left transition-all border-slate-200 dark:border-slate-700">
+          <div class="text-xs font-extrabold">All Sections</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">Chapters & Subchapters</div>
+        </button>
+      </div>
+
+      <!-- Preview List of Resulting Files -->
+      <div class="text-xs font-bold text-slate-500 dark:text-slate-400 mb-2">Resulting ZIP contents:</div>
+      <div id="splitPreviewList" class="flex-1 overflow-y-auto space-y-1.5 mb-5 max-h-60 pr-1">
+        <!-- Populated dynamically -->
+      </div>
+
+      <div class="flex items-center justify-end gap-2">
+        <button id="btnCancelSplit" class="btn-3d btn-soft-3d px-4 py-2.5 rounded-2xl text-xs font-bold">Cancel</button>
+        <button id="btnExecuteSplit" class="btn-3d btn-mint-3d px-5 py-2.5 rounded-2xl text-xs font-bold flex items-center gap-2">
+          <span>📦</span>
+          <span>Split & Download ZIP</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== RESET CONFIRMATION MODAL ==================== -->
+  <div id="resetModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="clay-card w-full max-w-sm rounded-[28px] p-6 text-center animate-pop-in">
+      <div class="w-14 h-14 mx-auto mb-3 rounded-2xl bg-peach-100 dark:bg-peach-900/40 text-peach-500 flex items-center justify-center text-2xl">🔄</div>
+      <h3 class="font-display font-black text-lg mb-1">Reset Workspace?</h3>
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-5">
+        This will clear your current PDF, TOC edits, and undo history, and return to the upload screen.
+      </p>
+      <div class="flex items-center justify-center gap-2">
+        <button id="btnCancelReset" class="btn-3d btn-soft-3d px-4 py-2 rounded-2xl text-xs font-bold">Cancel</button>
+        <button id="btnConfirmReset" class="btn-3d btn-peach-3d px-5 py-2 rounded-2xl text-xs font-bold">Yes, Reset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST NOTIFICATION CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // Configure PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    const STORAGE_KEY = 'tocify_workspace_v1';
+    const THEME_KEY = 'tocify_theme_pref';
+
+    // ==================== APPLICATION STATE ====================
+    const state = {
+      fileName: '',
+      originalPdfBytes: null,     // Uint8Array of uploaded PDF
+      rebuiltPdfBytes: null,      // Uint8Array of PDF with injected outlines & links
+      rebuiltBlobUrl: null,       // Blob URL for iframe preview
+      totalPages: 0,
+      tocEntries: [],             // [{ id, title, rawPage, level, sourceRect: {pageIndex, x, y, width, height} | null }]
+      pageOffset: 0,
+      clickableLinksEnabled: true,
+      history: [],                // Array of snapshots: { tocEntries, pageOffset, clickableLinksEnabled }
+      historyIndex: -1,
+      splitMode: 'level1',
+      canvasMode: false,
+      canvasCurrentPage: 1,
+      pdfJsDoc: null,
+      rebuildTimer: null
+    };
+
+    // ==================== DOM REFERENCES ====================
+    const el = {
+      viewUpload: document.getElementById('viewUpload'),
+      viewProcessing: document.getElementById('viewProcessing'),
+      viewWorkspace: document.getElementById('viewWorkspace'),
+      workspaceNavActions: document.getElementById('workspaceNavActions'),
+      navFileName: document.getElementById('navFileName'),
+      dropZone: document.getElementById('dropZone'),
+      fileInput: document.getElementById('fileInput'),
+      btnSamplePdf: document.getElementById('btnSamplePdf'),
+      processingStatus: document.getElementById('processingStatus'),
+      processingBar: document.getElementById('processingBar'),
+      processingPercent: document.getElementById('processingPercent'),
+      pdfPreviewFrame: document.getElementById('pdfPreviewFrame'),
+      iframeContainer: document.getElementById('iframeContainer'),
+      canvasContainer: document.getElementById('canvasContainer'),
+      pdfCanvasPreview: document.getElementById('pdfCanvasPreview'),
+      canvasPageIndicator: document.getElementById('canvasPageIndicator'),
+      btnPrevCanvasPage: document.getElementById('btnPrevCanvasPage'),
+      btnNextCanvasPage: document.getElementById('btnNextCanvasPage'),
+      btnToggleCanvasMode: document.getElementById('btnToggleCanvasMode'),
+      btnOpenNewTab: document.getElementById('btnOpenNewTab'),
+      pageCountPill: document.getElementById('pageCountPill'),
+      rebuildingPill: document.getElementById('rebuildingPill'),
+      tocListContainer: document.getElementById('tocListContainer'),
+      emptyTocBanner: document.getElementById('emptyTocBanner'),
+      tocStatsLabel: document.getElementById('tocStatsLabel'),
+      inputPageOffset: document.getElementById('inputPageOffset'),
+      btnOffsetDec: document.getElementById('btnOffsetDec'),
+      btnOffsetInc: document.getElementById('btnOffsetInc'),
+      toggleClickableLinks: document.getElementById('toggleClickableLinks'),
+      btnAddEntry: document.getElementById('btnAddEntry'),
+      btnRescanToc: document.getElementById('btnRescanToc'),
+      btnUndo: document.getElementById('btnUndo'),
+      btnRedo: document.getElementById('btnRedo'),
+      historyBadge: document.getElementById('historyBadge'),
+      btnReset: document.getElementById('btnReset'),
+      btnDownloadPdf: document.getElementById('btnDownloadPdf'),
+      btnOpenSplit: document.getElementById('btnOpenSplit'),
+      splitModal: document.getElementById('splitModal'),
+      btnCloseSplitModal: document.getElementById('btnCloseSplitModal'),
+      btnCancelSplit: document.getElementById('btnCancelSplit'),
+      btnExecuteSplit: document.getElementById('btnExecuteSplit'),
+      splitPreviewList: document.getElementById('splitPreviewList'),
+      resetModal: document.getElementById('resetModal'),
+      btnCancelReset: document.getElementById('btnCancelReset'),
+      btnConfirmReset: document.getElementById('btnConfirmReset'),
+      panelPreview: document.getElementById('panelPreview'),
+      panelEditor: document.getElementById('panelEditor'),
+      tabMobilePreview: document.getElementById('tabMobilePreview'),
+      tabMobileEditor: document.getElementById('tabMobileEditor'),
+      toastContainer: document.getElementById('toastContainer')
+    };
+
+    // ==================== THEME MANAGEMENT (Auto / Light / Dark) ====================
+    function applyTheme(mode) {
+      localStorage.setItem(THEME_KEY, mode);
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = mode === 'dark' || (mode === 'auto' && prefersDark);
+      document.documentElement.classList.toggle('dark', isDark);
+
+      document.querySelectorAll('.theme-btn').forEach(btn => {
+        const active = btn.dataset.theme === mode;
+        btn.className = `theme-btn px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1 ${
+          active
+            ? 'bg-white dark:bg-slate-700 text-lavender-600 dark:text-lavender-300 shadow-sm'
+            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
+        }`;
+      });
+    }
+
+    document.querySelectorAll('.theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.theme));
+    });
+    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+      if ((localStorage.getItem(THEME_KEY) || 'auto') === 'auto') applyTheme('auto');
+    });
+    applyTheme(localStorage.getItem(THEME_KEY) || 'auto');
+
+    // ==================== TOAST NOTIFICATIONS ====================
+    function showToast(message, type = 'info') {
+      const colors = {
+        info: 'bg-lavender-600 text-white',
+        success: 'bg-mint-600 text-white',
+        error: 'bg-peach-600 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-2.5 rounded-2xl text-xs font-bold shadow-xl animate-pop-in ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      el.toastContainer.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3000);
+    }
+
+    // ==================== VIEW SWITCHING ====================
+    function switchView(viewName) {
+      el.viewUpload.classList.toggle('hidden', viewName !== 'upload');
+      el.viewProcessing.classList.toggle('hidden', viewName !== 'processing');
+      el.viewWorkspace.classList.toggle('hidden', viewName !== 'workspace');
+      el.workspaceNavActions.classList.toggle('hidden', viewName !== 'workspace');
+      el.workspaceNavActions.classList.toggle('flex', viewName === 'workspace');
+    }
+
+    function updateProgress(percent, statusText) {
+      el.processingBar.style.width = `${Math.max(5, Math.min(100, percent))}%`;
+      el.processingPercent.textContent = `${Math.round(percent)}%`;
+      if (statusText) el.processingStatus.textContent = statusText;
+    }
+
+    // ==================== LOCALSTORAGE HISTORY (UNDO / REDO) ====================
+    function cloneSnapshot() {
+      return {
+        tocEntries: JSON.parse(JSON.stringify(state.tocEntries)),
+        pageOffset: state.pageOffset,
+        clickableLinksEnabled: state.clickableLinksEnabled
+      };
+    }
+
+    function persistHistoryToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          fileName: state.fileName,
+          history: state.history.slice(-30), // keep last 30 states
+          historyIndex: Math.min(state.historyIndex, 29)
+        }));
+      } catch (e) {
+        console.warn('LocalStorage quota reached, continuing in memory.', e);
+      }
+    }
+
+    function pushHistory() {
+      // Truncate redo branch if we edited after undoing
+      if (state.historyIndex < state.history.length - 1) {
+        state.history = state.history.slice(0, state.historyIndex + 1);
+      }
+      state.history.push(cloneSnapshot());
+      if (state.history.length > 40) state.history.shift();
+      state.historyIndex = state.history.length - 1;
+      persistHistoryToStorage();
+      updateHistoryUI();
+    }
+
+    function updateHistoryUI() {
+      el.btnUndo.disabled = state.historyIndex <= 0;
+      el.btnRedo.disabled = state.historyIndex >= state.history.length - 1;
+      el.historyBadge.textContent = `${Math.max(1, state.historyIndex + 1)}/${Math.max(1, state.history.length)}`;
+    }
+
+    function restoreHistoryAt(index) {
+      if (index < 0 || index >= state.history.length) return;
+      state.historyIndex = index;
+      const snap = state.history[index];
+      state.tocEntries = JSON.parse(JSON.stringify(snap.tocEntries));
+      state.pageOffset = snap.pageOffset;
+      state.clickableLinksEnabled = snap.clickableLinksEnabled;
+
+      el.inputPageOffset.value = state.pageOffset;
+      el.toggleClickableLinks.checked = state.clickableLinksEnabled;
+      persistHistoryToStorage();
+      updateHistoryUI();
+      renderTocList();
+      schedulePdfRebuild();
+    }
+
+    el.btnUndo.addEventListener('click', () => restoreHistoryAt(state.historyIndex - 1));
+    el.btnRedo.addEventListener('click', () => restoreHistoryAt(state.historyIndex + 1));
+
+    // Keyboard shortcuts Ctrl+Z / Ctrl+Y
+    window.addEventListener('keydown', (e) => {
+      if (el.viewWorkspace.classList.contains('hidden')) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        restoreHistoryAt(state.historyIndex - 1);
+      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+        e.preventDefault();
+        restoreHistoryAt(state.historyIndex + 1);
+      }
+    });
+
+    // ==================== TOC DETECTION ALGORITHM (PDF.js) ====================
+    async function detectTocFromPdf(pdfBytes) {
+      const loadingTask = pdfjsLib.getDocument({ data: pdfBytes.slice() });
+      const pdf = await loadingTask.promise;
+      state.totalPages = pdf.numPages;
+
+      const maxScanPages = Math.min(pdf.numPages, Math.max(15, Math.ceil(pdf.numPages * 0.25)));
+      const tocHeadingRegex = /^(table\s+of\s+contents|contents|index|indice|sommario|inhalt|sommaire)$/i;
+      // Matches lines ending with a page number (with optional dots/spaces/dashes)
+      const tocLineRegex = /^(.+?)(?:\s*[\.\·\-\_]{2,}\s*|\s{2,}|\s+)(\d{1,4})$/;
+
+      let detectedEntries = [];
+      let foundTocPage = false;
+
+      for (let p = 1; p <= maxScanPages; p++) {
+        const pct = 15 + (p / maxScanPages) * 45;
+        updateProgress(pct, `Scanning page ${p} of ${maxScanPages} for Table of Contents...`);
+
+        const page = await pdf.getPage(p);
+        const textContent = await page.getTextContent();
+
+        // Group text items into visual lines by Y-coordinate
+        const lines = [];
+        const yTolerance = 4;
+
+        for (const item of textContent.items) {
+          const str = item.str;
+          if (!str || !str.trim()) continue;
+          const tx = item.transform; // [scaleX, skewY, skewX, scaleY, x, y]
+          const x = tx[4];
+          const y = tx[5];
+          const width = item.width || (str.length * 5);
+          const height = Math.abs(tx[3]) || item.height || 12;
+
+          let line = lines.find(l => Math.abs(l.y - y) <= yTolerance);
+          if (!line) {
+            line = { y, items: [] };
+            lines.push(line);
+          }
+          line.items.push({ str, x, y, width, height });
+        }
+
+        // Sort lines top-to-bottom (higher Y is top in PDF coordinates)
+        lines.sort((a, b) => b.y - a.y);
+
+        const formattedLines = lines.map(line => {
+          line.items.sort((a, b) => a.x - b.x);
+          const fullText = line.items.map(i => i.str).join(' ').replace(/\s+/g, ' ').trim();
+          const minX = Math.min(...line.items.map(i => i.x));
+          const maxX = Math.max(...line.items.map(i => i.x + i.width));
+          const maxH = Math.max(...line.items.map(i => i.height));
+          return {
+            text: fullText,
+            pageIndex: p - 1,
+            x: minX,
+            y: line.y,
+            width: Math.max(20, maxX - minX),
+            height: maxH
+          };
+        });
+
+        const hasHeading = formattedLines.some(l => tocHeadingRegex.test(l.text));
+        const candidateLines = [];
+
+        for (const fl of formattedLines) {
+          if (fl.text.length < 3 || fl.text.length > 140) continue;
+          const match = fl.text.match(tocLineRegex);
+          if (match) {
+            const title = match[1].replace(/[\.\·\_]+$/, '').trim();
+            const pageNum = parseInt(match[2], 10);
+            if (title.length >= 2 && pageNum >= 1 && pageNum <= pdf.numPages + 20) {
+              candidateLines.push({ title, rawPage: pageNum, fl });
+            }
+          }
+        }
+
+        // Accept page if it has a TOC heading OR >= 3 TOC-formatted lines
+        if (hasHeading || candidateLines.length >= 3) {
+          foundTocPage = true;
+          for (const c of candidateLines) {
+            detectedEntries.push(c);
+          }
+        } else if (foundTocPage && candidateLines.length === 0) {
+          // Stop scanning once we leave the TOC section
+          break;
+        }
+      }
+
+      // Infer hierarchy levels (1, 2, 3) from numbering & X indentation
+      if (detectedEntries.length > 0) {
+        const minX = Math.min(...detectedEntries.map(e => e.fl.x));
+        return detectedEntries.map((e, idx) => {
+          let level = 1;
+          if (/^\d+\.\d+\.\d+/.test(e.title)) {
+            level = 3;
+          } else if (/^\d+\.\d+/.test(e.title)) {
+            level = 2;
+          } else if (/^(chapter|part|unit|module|section)\b/i.test(e.title)) {
+            level = 1;
+          } else {
+            const indent = e.fl.x - minX;
+            if (indent > 28) level = 3;
+            else if (indent > 10) level = 2;
+          }
+          return {
+            id: `toc_${Date.now()}_${idx}`,
+            title: e.title,
+            rawPage: e.rawPage,
+            level,
+            sourceRect: {
+              pageIndex: e.fl.pageIndex,
+              x: e.fl.x,
+              y: e.fl.y,
+              width: e.fl.width,
+              height: e.fl.height
+            }
+          };
+        });
+      }
+      return [];
+    }
+
+    // ==================== PDF-LIB: INJECT OUTLINES & CLICKABLE LINKS ====================
+    function getEffectiveTargetPage(entry) {
+      const target = (parseInt(entry.rawPage, 10) || 1) + (parseInt(state.pageOffset, 10) || 0);
+      return Math.max(1, Math.min(state.totalPages, target));
+    }
+
+    /**
+     * Builds a real hierarchical PDF /Outlines tree compatible with Adobe Acrobat Reader
+     * and native browser PDF viewers.
+     */
+    function injectOutlines(pdfDoc, entries) {
+      const { PDFName, PDFHexString, PDFNumber } = PDFLib;
+      const context = pdfDoc.context;
+      const pages = pdfDoc.getPages();
+
+      if (!entries || entries.length === 0) {
+        pdfDoc.catalog.delete(PDFName.of('Outlines'));
+        return;
+      }
+
+      // Build nested tree structure from flat list with level 1..3
+      const rootNodes = [];
+      const stack = []; // [{ level, node }]
+
+      for (const entry of entries) {
+        const targetIdx = getEffectiveTargetPage(entry) - 1;
+        const node = {
+          title: entry.title || 'Untitled',
+          pageRef: pages[targetIdx].ref,
+          children: [],
+          ref: null,
+          dict: null
+        };
+
+        while (stack.length > 0 && stack[stack.length - 1].level >= entry.level) {
+          stack.pop();
+        }
+        if (stack.length === 0) {
+          rootNodes.push(node);
+        } else {
+          stack[stack.length - 1].node.children.push(node);
+        }
+        stack.push({ level: entry.level, node });
+      }
+
+      const outlinesRef = context.nextRef();
+
+      // Recursive builder to register each outline item
+      function buildLevel(nodes, parentRef) {
+        for (const n of nodes) {
+          n.ref = context.nextRef();
+        }
+        let totalDescendantCount = 0;
+
+        for (let i = 0; i < nodes.length; i++) {
+          const n = nodes[i];
+          const dictMap = {
+            Title: PDFHexString.fromText(n.title),
+            Parent: parentRef,
+            Dest: context.obj([n.pageRef, PDFName.of('Fit')])
+          };
+          if (i > 0) dictMap.Prev = nodes[i - 1].ref;
+          if (i < nodes.length - 1) dictMap.Next = nodes[i + 1].ref;
+
+          if (n.children.length > 0) {
+            const childCount = buildLevel(n.children, n.ref);
+            dictMap.First = n.children[0].ref;
+            dictMap.Last = n.children[n.children.length - 1].ref;
+            dictMap.Count = PDFNumber.of(childCount);
+            totalDescendantCount += childCount;
+          }
+
+          context.assign(n.ref, context.obj(dictMap));
+          totalDescendantCount += 1;
+        }
+        return totalDescendantCount;
+      }
+
+      const totalCount = buildLevel(rootNodes, outlinesRef);
+
+      const outlinesDict = context.obj({
+        Type: PDFName.of('Outlines'),
+        First: rootNodes[0].ref,
+        Last: rootNodes[rootNodes.length - 1].ref,
+        Count: PDFNumber.of(totalCount)
+      });
+      context.assign(outlinesRef, outlinesDict);
+      pdfDoc.catalog.set(PDFName.of('Outlines'), outlinesRef);
+      pdfDoc.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
+    }
+
+    /**
+     * Injects clickable internal /Link GoTo annotations over detected TOC text lines.
+     */
+    function injectClickableTocLinks(pdfDoc, entries) {
+      if (!state.clickableLinksEnabled) return;
+      const { PDFName, PDFArray } = PDFLib;
+      const context = pdfDoc.context;
+      const pages = pdfDoc.getPages();
+
+      for (const entry of entries) {
+        if (!entry.sourceRect) continue;
+        const { pageIndex, x, y, width, height } = entry.sourceRect;
+        if (pageIndex < 0 || pageIndex >= pages.length) continue;
+
+        const sourcePage = pages[pageIndex];
+        const targetIdx = getEffectiveTargetPage(entry) - 1;
+        const targetPage = pages[targetIdx];
+
+        const pad = 2;
+        const linkAnnot = context.obj({
+          Type: PDFName.of('Annot'),
+          Subtype: PDFName.of('Link'),
+          Rect: [x - pad, y - pad, x + width + pad, y + height + pad],
+          Border: [0, 0, 0],
+          A: {
+            S: PDFName.of('GoTo'),
+            D: [targetPage.ref, PDFName.of('Fit')]
+          }
+        });
+        const linkRef = context.register(linkAnnot);
+
+        let annots = sourcePage.node.lookup(PDFName.of('Annots'));
+        if (!annots || !(annots instanceof PDFArray)) {
+          annots = context.obj([]);
+          sourcePage.node.set(PDFName.of('Annots'), annots);
+        }
+        annots.push(linkRef);
+      }
+    }
+
+    async function rebuildPdfPreview() {
+      if (!state.originalPdfBytes) return;
+      el.rebuildingPill.classList.remove('hidden');
+      el.rebuildingPill.classList.add('inline-flex');
+
+      try {
+        const pdfDoc = await PDFLib.PDFDocument.load(state.originalPdfBytes);
+        injectOutlines(pdfDoc, state.tocEntries);
+        injectClickableTocLinks(pdfDoc, state.tocEntries);
+
+        const modifiedBytes = await pdfDoc.save();
+        state.rebuiltPdfBytes = modifiedBytes;
+
+        if (state.rebuiltBlobUrl) URL.revokeObjectURL(state.rebuiltBlobUrl);
+        const blob = new Blob([modifiedBytes], { type: 'application/pdf' });
+        state.rebuiltBlobUrl = URL.createObjectURL(blob);
+
+        el.pdfPreviewFrame.src = state.rebuiltBlobUrl;
+
+        // If canvas preview mode is active, refresh canvas too
+        if (state.canvasMode) {
+          state.pdfJsDoc = await pdfjsLib.getDocument({ data: modifiedBytes.slice() }).promise;
+          renderCanvasPage(state.canvasCurrentPage);
+        }
+      } catch (err) {
+        console.error('Error rebuilding PDF:', err);
+        showToast('Failed to rebuild PDF preview.', 'error');
+      } finally {
+        el.rebuildingPill.classList.add('hidden');
+        el.rebuildingPill.classList.remove('inline-flex');
+      }
+    }
+
+    function schedulePdfRebuild() {
+      clearTimeout(state.rebuildTimer);
+      state.rebuildTimer = setTimeout(rebuildPdfPreview, 400);
+    }
+
+    // ==================== CANVAS FALLBACK PREVIEW (MOBILE FRIENDLY) ====================
+    async function renderCanvasPage(pageNum) {
+      if (!state.rebuiltPdfBytes) return;
+      if (!state.pdfJsDoc) {
+        state.pdfJsDoc = await pdfjsLib.getDocument({ data: state.rebuiltPdfBytes.slice() }).promise;
+      }
+      const p = Math.max(1, Math.min(state.pdfJsDoc.numPages, pageNum));
+      state.canvasCurrentPage = p;
+      el.canvasPageIndicator.textContent = `Page ${p} / ${state.pdfJsDoc.numPages}`;
+
+      const page = await state.pdfJsDoc.getPage(p);
+      const viewport = page.getViewport({ scale: 1.35 });
+      const canvas = el.pdfCanvasPreview;
+      const ctx = canvas.getContext('2d');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      await page.render({ canvasContext: ctx, viewport }).promise;
+    }
+
+    el.btnToggleCanvasMode.addEventListener('click', () => {
+      state.canvasMode = !state.canvasMode;
+      el.iframeContainer.classList.toggle('hidden', state.canvasMode);
+      el.canvasContainer.classList.toggle('hidden', !state.canvasMode);
+      el.btnToggleCanvasMode.textContent = state.canvasMode ? '🖥️ Browser Viewer' : '📱 Canvas View';
+      if (state.canvasMode) renderCanvasPage(state.canvasCurrentPage);
+    });
+
+    el.btnPrevCanvasPage.addEventListener('click', () => renderCanvasPage(state.canvasCurrentPage - 1));
+    el.btnNextCanvasPage.addEventListener('click', () => renderCanvasPage(state.canvasCurrentPage + 1));
+    el.btnOpenNewTab.addEventListener('click', () => {
+      if (state.rebuiltBlobUrl) window.open(state.rebuiltBlobUrl, '_blank');
+    });
+
+    // ==================== RENDER TOC EDITOR LIST ====================
+    function renderTocList() {
+      el.tocListContainer.innerHTML = '';
+      el.emptyTocBanner.classList.toggle('hidden', state.tocEntries.length > 0);
+      el.tocStatsLabel.textContent = `${state.tocEntries.length} ${state.tocEntries.length === 1 ? 'entry' : 'entries'} • Clickable ${state.clickableLinksEnabled ? 'ON' : 'OFF'}`;
+
+      const levelStyles = {
+        1: 'ml-0 border-l-4 border-l-lavender-500',
+        2: 'ml-5 border-l-4 border-l-peach-400',
+        3: 'ml-10 border-l-4 border-l-mint-400'
+      };
+      const levelBadges = {
+        1: 'bg-lavender-100 dark:bg-lavender-900/60 text-lavender-700 dark:text-lavender-300',
+        2: 'bg-peach-100 dark:bg-peach-900/50 text-peach-600 dark:text-peach-300',
+        3: 'bg-mint-100 dark:bg-mint-900/50 text-mint-600 dark:text-mint-300'
+      };
+
+      state.tocEntries.forEach((entry, index) => {
+        const card = document.createElement('div');
+        card.className = `p-2.5 rounded-2xl bg-white/90 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/80 shadow-sm hover:shadow-md transition-all ${levelStyles[entry.level] || levelStyles[1]}`;
+
+        const effectivePage = getEffectiveTargetPage(entry);
+
+        card.innerHTML = `
+          <div class="flex items-center gap-2">
+            <span class="px-1.5 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 ${levelBadges[entry.level]}">L${entry.level}</span>
+            <input type="text" value="${escapeHtml(entry.title)}" data-idx="${index}"
+                   class="toc-title-input flex-1 min-w-0 bg-transparent text-xs font-bold focus:outline-none focus:bg-lavender-50 dark:focus:bg-slate-700/70 rounded-lg px-1.5 py-1"
+                   placeholder="Chapter title..." />
+            <div class="flex items-center gap-1 shrink-0 bg-slate-100 dark:bg-slate-700/80 rounded-xl px-2 py-1" title="Printed / Target Page (Effective PDF page: ${effectivePage})">
+              <span class="text-[10px] font-bold text-slate-400">p.</span>
+              <input type="number" min="1" max="${state.totalPages + 50}" value="${entry.rawPage}" data-idx="${index}"
+                     class="toc-page-input w-10 text-xs font-extrabold text-center bg-transparent focus:outline-none" />
+            </div>
+          </div>
+          <div class="flex items-center justify-between mt-2 pt-1.5 border-t border-slate-100 dark:border-slate-700/60">
+            <span class="text-[10px] font-semibold text-slate-400">
+              → PDF Page <strong class="text-lavender-600 dark:text-lavender-400">${effectivePage}</strong>
+              ${entry.sourceRect ? ' • 🔗 Linked' : ''}
+            </span>
+            <div class="flex items-center gap-1">
+              <button data-action="outdent" data-idx="${index}" title="Outdent (Promote level)" class="toc-act w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-lavender-100 text-xs font-bold">←</button>
+              <button data-action="indent" data-idx="${index}" title="Indent (Subchapter)" class="toc-act w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-lavender-100 text-xs font-bold">→</button>
+              <button data-action="up" data-idx="${index}" title="Move Up" class="toc-act w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-lavender-100 text-xs font-bold">↑</button>
+              <button data-action="down" data-idx="${index}" title="Move Down" class="toc-act w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-lavender-100 text-xs font-bold">↓</button>
+              <button data-action="delete" data-idx="${index}" title="Delete Entry" class="toc-act w-6 h-6 rounded-lg bg-peach-100/80 dark:bg-peach-900/40 text-peach-600 dark:text-peach-300 hover:bg-peach-200 text-xs font-bold">✕</button>
+            </div>
+          </div>
+        `;
+        el.tocListContainer.appendChild(card);
+      });
+
+      // Attach listeners for inline inputs & action buttons
+      el.tocListContainer.querySelectorAll('.toc-title-input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const i = parseInt(e.target.dataset.idx, 10);
+          state.tocEntries[i].title = e.target.value.trim() || 'Untitled';
+          pushHistory();
+          schedulePdfRebuild();
+        });
+      });
+
+      el.tocListContainer.querySelectorAll('.toc-page-input').forEach(inp => {
+        inp.addEventListener('change', (e) => {
+          const i = parseInt(e.target.dataset.idx, 10);
+          state.tocEntries[i].rawPage = Math.max(1, parseInt(e.target.value, 10) || 1);
+          pushHistory();
+          renderTocList();
+          schedulePdfRebuild();
+        });
+      });
+
+      el.tocListContainer.querySelectorAll('.toc-act').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const action = e.currentTarget.dataset.action;
+          const i = parseInt(e.currentTarget.dataset.idx, 10);
+          const item = state.tocEntries[i];
+
+          if (action === 'indent' && item.level < 3) item.level++;
+          else if (action === 'outdent' && item.level > 1) item.level--;
+          else if (action === 'up' && i > 0) {
+            [state.tocEntries[i - 1], state.tocEntries[i]] = [state.tocEntries[i], state.tocEntries[i - 1]];
+          } else if (action === 'down' && i < state.tocEntries.length - 1) {
+            [state.tocEntries[i + 1], state.tocEntries[i]] = [state.tocEntries[i], state.tocEntries[i + 1]];
+          } else if (action === 'delete') {
+            state.tocEntries.splice(i, 1);
+          } else {
+            return;
+          }
+          pushHistory();
+          renderTocList();
+          schedulePdfRebuild();
+        });
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    // ==================== QUICK TOOLS EVENTS ====================
+    function setOffset(val) {
+      state.pageOffset = parseInt(val, 10) || 0;
+      el.inputPageOffset.value = state.pageOffset;
+      pushHistory();
+      renderTocList();
+      schedulePdfRebuild();
+    }
+    el.btnOffsetDec.addEventListener('click', () => setOffset(state.pageOffset - 1));
+    el.btnOffsetInc.addEventListener('click', () => setOffset(state.pageOffset + 1));
+    el.inputPageOffset.addEventListener('change', (e) => setOffset(e.target.value));
+
+    el.toggleClickableLinks.addEventListener('change', (e) => {
+      state.clickableLinksEnabled = e.target.checked;
+      pushHistory();
+      renderTocList();
+      schedulePdfRebuild();
+    });
+
+    el.btnAddEntry.addEventListener('click', () => {
+      const lastPage = state.tocEntries.length > 0 ? state.tocEntries[state.tocEntries.length - 1].rawPage + 1 : 1;
+      state.tocEntries.push({
+        id: `toc_${Date.now()}`,
+        title: `New Chapter ${state.tocEntries.length + 1}`,
+        rawPage: Math.min(state.totalPages, lastPage),
+        level: 1,
+        sourceRect: null
+      });
+      pushHistory();
+      renderTocList();
+      schedulePdfRebuild();
+      el.tocListContainer.scrollTop = el.tocListContainer.scrollHeight;
+    });
+
+    el.btnRescanToc.addEventListener('click', async () => {
+      if (!state.originalPdfBytes) return;
+      showToast('Re-scanning PDF for Table of Contents...');
+      const entries = await detectTocFromPdf(state.originalPdfBytes);
+      state.tocEntries = entries;
+      pushHistory();
+      renderTocList();
+      await rebuildPdfPreview();
+      showToast(`Found ${entries.length} TOC entries!`, 'success');
+    });
+
+    // ==================== PIPELINE: PROCESS UPLOADED PDF ====================
+    async function processPdfFile(fileBytes, fileName) {
+      state.fileName = fileName;
+      state.originalPdfBytes = new Uint8Array(fileBytes);
+      state.pageOffset = 0;
+      state.clickableLinksEnabled = true;
+      state.history = [];
+      state.historyIndex = -1;
+      state.pdfJsDoc = null;
+      state.canvasCurrentPage = 1;
+
+      el.navFileName.textContent = fileName;
+      el.inputPageOffset.value = 0;
+      el.toggleClickableLinks.checked = true;
+
+      switchView('processing');
+      updateProgress(10, 'Loading PDF document...');
+
+      try {
+        const entries = await detectTocFromPdf(state.originalPdfBytes);
+        state.tocEntries = entries;
+
+        updateProgress(75, 'Injecting clickable TOC links & Adobe bookmarks...');
+        pushHistory();
+        await rebuildPdfPreview();
+
+        updateProgress(100, 'Ready!');
+        el.pageCountPill.textContent = `${state.totalPages} pages`;
+        renderTocList();
+
+        setTimeout(() => {
+          switchView('workspace');
+          showToast(
+            entries.length > 0
+              ? `Detected ${entries.length} TOC entries & injected bookmarks!`
+              : 'PDF loaded! Add TOC entries manually on the right.',
+            'success'
+          );
+        }, 300);
+      } catch (err) {
+        console.error(err);
+        showToast('Could not read this PDF file. Please try another.', 'error');
+        switchView('upload');
+      }
+    }
+
+    // ==================== DRAG & DROP + FILE INPUT ====================
+    el.dropZone.addEventListener('click', () => el.fileInput.click());
+    el.dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        el.fileInput.click();
+      }
+    });
+
+    el.dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      el.dropZone.classList.add('dropzone-active');
+    });
+    el.dropZone.addEventListener('dragleave', () => {
+      el.dropZone.classList.remove('dropzone-active');
+    });
+    el.dropZone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      el.dropZone.classList.remove('dropzone-active');
+      const file = e.dataTransfer.files[0];
+      if (!file || !file.name.toLowerCase().endsWith('.pdf')) {
+        showToast('Please drop a valid .pdf file.', 'error');
+        return;
+      }
+      const buf = await file.arrayBuffer();
+      processPdfFile(buf, file.name);
+    });
+
+    el.fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const buf = await file.arrayBuffer();
+      processPdfFile(buf, file.name);
+      el.fileInput.value = '';
+    });
+
+    // ==================== SAMPLE BOOK PDF GENERATOR ====================
+    el.btnSamplePdf.addEventListener('click', async () => {
+      try {
+        const pdfDoc = await PDFLib.PDFDocument.create();
+        const fontBold = await pdfDoc.embedFont(PDFLib.StandardFonts.HelveticaBold);
+        const fontReg = await pdfDoc.embedFont(PDFLib.StandardFonts.Helvetica);
+
+        // Page 1: Cover
+        const cover = pdfDoc.addPage([595, 842]);
+        cover.drawText('THE WONDERFUL WORLD OF PDFS', { x: 85, y: 540, size: 24, font: fontBold });
+        cover.drawText('A Sample OCR Book for Testing Tocify', { x: 145, y: 500, size: 15, font: fontReg });
+        cover.drawText('Cover Page (Page 1)', { x: 230, y: 120, size: 11, font: fontReg });
+
+        // Page 2: Table of Contents
+        const tocPage = pdfDoc.addPage([595, 842]);
+        tocPage.drawText('Table of Contents', { x: 70, y: 740, size: 22, font: fontBold });
+        const sampleLines = [
+          { text: 'Chapter 1: Getting Started ....................................... 3', x: 70, y: 680 },
+          { text: '1.1 Why Bookmarks Matter .................................... 4', x: 95, y: 650 },
+          { text: '1.2 Understanding OCR Text .................................. 5', x: 95, y: 620 },
+          { text: 'Chapter 2: Organizing Chapters ................................... 6', x: 70, y: 580 },
+          { text: '2.1 Splitting Books Cleanly ................................. 7', x: 95, y: 550 },
+          { text: 'Chapter 3: Exporting & Sharing ................................... 8', x: 70, y: 510 }
+        ];
+        for (const l of sampleLines) {
+          tocPage.drawText(l.text, { x: l.x, y: l.y, size: 13, font: fontReg });
+        }
+
+        // Pages 3..9: Content pages
+        const contentPages = [
+          { title: 'Chapter 1: Getting Started', body: 'Welcome to Chapter 1! Notice how clicking the TOC on Page 2 jumps right here.' },
+          { title: '1.1 Why Bookmarks Matter', body: 'Adobe Acrobat Reader uses PDF Outlines to let you navigate and split chapters.' },
+          { title: '1.2 Understanding OCR Text', body: 'OCR layers make scanned books searchable so Tocify can detect your TOC.' },
+          { title: 'Chapter 2: Organizing Chapters', body: 'You can indent, reorder, or adjust page offsets in the Tocify editor.' },
+          { title: '2.1 Splitting Books Cleanly', body: 'Use the Split Chapters button to export each chapter into a neat ZIP archive.' },
+          { title: 'Chapter 3: Exporting & Sharing', body: 'Download your enhanced PDF anytime with all clickable links & bookmarks embedded.' },
+          { title: 'Appendix & Notes', body: 'Final page of the sample book. Happy organizing with Tocify!' }
+        ];
+
+        contentPages.forEach((cp, idx) => {
+          const p = pdfDoc.addPage([595, 842]);
+          p.drawText(cp.title, { x: 70, y: 740, size: 20, font: fontBold });
+          p.drawText(cp.body, { x: 70, y: 690, size: 12, font: fontReg });
+          p.drawText(`Page ${idx + 3}`, { x: 275, y: 60, size: 11, font: fontReg });
+        });
+
+        const bytes = await pdfDoc.save();
+        await processPdfFile(bytes, 'Sample_Book_Tocify.pdf');
+      } catch (err) {
+        console.error(err);
+        showToast('Could not generate sample PDF.', 'error');
+      }
+    });
+
+    // ==================== DOWNLOAD ENHANCED PDF ====================
+    el.btnDownloadPdf.addEventListener('click', () => {
+      if (!state.rebuiltPdfBytes) return;
+      const blob = new Blob([state.rebuiltPdfBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = state.fileName.replace(/\.pdf$/i, '') + '_tocify.pdf';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Downloaded enhanced PDF!', 'success');
+    });
+
+    // ==================== SPLIT CHAPTERS MODAL & ZIP EXPORT ====================
+    function computeSplitRanges() {
+      const filtered = state.splitMode === 'level1'
+        ? state.tocEntries.filter(e => e.level === 1)
+        : [...state.tocEntries];
+
+      // Sort by effective start page
+      const sorted = filtered
+        .map(e => ({ title: e.title, start: getEffectiveTargetPage(e) }))
+        .sort((a, b) => a.start - b.start);
+
+      const ranges = [];
+      for (let i = 0; i < sorted.length; i++) {
+        const start = sorted[i].start;
+        const nextStart = i < sorted.length - 1 ? sorted[i + 1].start : state.totalPages + 1;
+        const end = Math.max(start, nextStart - 1);
+        const safeTitle = sorted[i].title.replace(/[<>:"/\\|?*]+/g, '').trim().slice(0, 50) || `Section_${i + 1}`;
+        const prefix = String(i + 1).padStart(2, '0');
+        ranges.push({
+          fileName: `${prefix} - ${safeTitle}.pdf`,
+          title: sorted[i].title,
+          start,
+          end
+        });
+      }
+      return ranges;
+    }
+
+    function renderSplitPreview() {
+      const ranges = computeSplitRanges();
+      el.splitPreviewList.innerHTML = '';
+      if (ranges.length === 0) {
+        el.splitPreviewList.innerHTML = `<div class="p-4 text-center text-xs text-slate-400">Add at least one TOC entry to split the document.</div>`;
+        el.btnExecuteSplit.disabled = true;
+        return;
+      }
+      el.btnExecuteSplit.disabled = false;
+      ranges.forEach(r => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between px-3 py-2 rounded-xl bg-slate-100/80 dark:bg-slate-800/80 text-xs';
+        row.innerHTML = `
+          <span class="font-bold truncate pr-2">📄 ${escapeHtml(r.fileName)}</span>
+          <span class="shrink-0 px-2 py-0.5 rounded-lg bg-lavender-100 dark:bg-lavender-900/50 text-lavender-700 dark:text-lavender-300 font-bold">pp. ${r.start}–${r.end}</span>
+        `;
+        el.splitPreviewList.appendChild(row);
+      });
+    }
+
+    el.btnOpenSplit.addEventListener('click', () => {
+      renderSplitPreview();
+      el.splitModal.classList.remove('hidden');
+    });
+    el.btnCloseSplitModal.addEventListener('click', () => el.splitModal.classList.add('hidden'));
+    el.btnCancelSplit.addEventListener('click', () => el.splitModal.classList.add('hidden'));
+
+    document.querySelectorAll('.split-mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.splitMode = btn.dataset.splitMode;
+        document.querySelectorAll('.split-mode-btn').forEach(b => {
+          const active = b.dataset.splitMode === state.splitMode;
+          b.className = `split-mode-btn p-3 rounded-2xl border-2 text-left transition-all ${
+            active
+              ? 'border-lavender-500 bg-lavender-50 dark:bg-lavender-900/40'
+              : 'border-slate-200 dark:border-slate-700'
+          }`;
+        });
+        renderSplitPreview();
+      });
+    });
+
+    el.btnExecuteSplit.addEventListener('click', async () => {
+      const ranges = computeSplitRanges();
+      if (ranges.length === 0 || !state.rebuiltPdfBytes) return;
+
+      el.btnExecuteSplit.disabled = true;
+      el.btnExecuteSplit.innerHTML = `<span>⏳</span><span>Splitting...</span>`;
+
+      try {
+        const srcDoc = await PDFLib.PDFDocument.load(state.rebuiltPdfBytes);
+        const zip = new JSZip();
+
+        for (const r of ranges) {
+          const newDoc = await PDFLib.PDFDocument.create();
+          const indices = [];
+          for (let p = r.start - 1; p <= r.end - 1; p++) {
+            if (p >= 0 && p < srcDoc.getPageCount()) indices.push(p);
+          }
+          const copiedPages = await newDoc.copyPages(srcDoc, indices);
+          copiedPages.forEach(pg => newDoc.addPage(pg));
+          const pdfBytes = await newDoc.save();
+          zip.file(r.fileName, pdfBytes);
+        }
+
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(zipBlob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = state.fileName.replace(/\.pdf$/i, '') + '_chapters.zip';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        el.splitModal.classList.add('hidden');
+        showToast(`Exported ${ranges.length} chapter PDFs as ZIP!`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Error splitting PDF into chapters.', 'error');
+      } finally {
+        el.btnExecuteSplit.disabled = false;
+        el.btnExecuteSplit.innerHTML = `<span>📦</span><span>Split & Download ZIP</span>`;
+      }
+    });
+
+    // ==================== RESET WORKSPACE ====================
+    el.btnReset.addEventListener('click', () => el.resetModal.classList.remove('hidden'));
+    el.btnCancelReset.addEventListener('click', () => el.resetModal.classList.add('hidden'));
+    el.btnConfirmReset.addEventListener('click', () => {
+      if (state.rebuiltBlobUrl) URL.revokeObjectURL(state.rebuiltBlobUrl);
+      state.fileName = '';
+      state.originalPdfBytes = null;
+      state.rebuiltPdfBytes = null;
+      state.rebuiltBlobUrl = null;
+      state.tocEntries = [];
+      state.history = [];
+      state.historyIndex = -1;
+      state.pdfJsDoc = null;
+      localStorage.removeItem(STORAGE_KEY);
+
+      el.navFileName.textContent = 'Smart PDF TOC & Splitter';
+      el.pdfPreviewFrame.src = 'about:blank';
+      el.resetModal.classList.add('hidden');
+      switchView('upload');
+      showToast('Workspace reset to initial state.');
+    });
+
+    // ==================== MOBILE TAB SWITCHER ====================
+    function setMobileTab(tab) {
+      const isPreview = tab === 'preview';
+      el.panelPreview.classList.toggle('hidden', !isPreview);
+      el.panelPreview.classList.toggle('flex', isPreview);
+      el.panelEditor.classList.toggle('hidden', isPreview);
+      el.panelEditor.classList.toggle('flex', !isPreview);
+
+      el.tabMobilePreview.className = `flex-1 py-2.5 rounded-xl text-xs font-bold transition-all ${
+        isPreview ? 'bg-lavender-500 text-white shadow' : 'text-slate-600 dark:text-slate-300'
+      }`;
+      el.tabMobileEditor.className = `flex-1 py-2.5 rounded-xl text-xs font-bold transition-all ${
+        !isPreview ? 'bg-lavender-500 text-white shadow' : 'text-slate-600 dark:text-slate-300'
+      }`;
+    }
+
+    el.tabMobilePreview.addEventListener('click', () => setMobileTab('preview'));
+    el.tabMobileEditor.addEventListener('click', () => setMobileTab('editor'));
+  </script>
+</body>
+</html>
