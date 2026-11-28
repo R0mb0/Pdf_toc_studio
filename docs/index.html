@@ -5,13 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tocify — Smart PDF TOC, Bookmarks & Chapter</title>
 
-  <!-- Google Fonts: Nunito (cute rounded headings) & Inter (clean UI) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
+  <!-- Font Inter & Nunito (locali, vedi libs/fonts/fonts.css) -->
+  <link rel="stylesheet" href="libs/fonts/fonts.css">
 
   <!-- Tailwind CSS -->
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="libs/tailwind.js"></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -32,10 +30,10 @@
     };
   </script>
 
-  <!-- PDF.js, pdf-lib, and JSZip via reliable CDNs -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- PDF.js, pdf-lib e JSZip (locali) -->
+  <script src="libs/pdf.min.js"></script>
+  <script src="libs/pdf-lib.min.js"></script>
+  <script src="libs/jszip.min.js"></script>
 
   <style>
     /* Tactile Claymorphism & 3D Cute Styles */
@@ -512,7 +510,7 @@
   <!-- ==================== APPLICATION SCRIPT ==================== -->
   <script>
     // Configure PDF.js worker
-    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
     const STORAGE_KEY = 'tocify_workspace_v1';
     const THEME_KEY = 'tocify_theme_pref';
