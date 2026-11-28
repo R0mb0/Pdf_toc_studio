@@ -1,0 +1,15 @@
+/* Font locali (variable font, sottoinsieme latin: copre le lettere accentate italiane) */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url('inter_5.3.0_latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Nunito';
+  font-style: normal;
+  font-weight: 200 1000;
+  font-display: swap;
+  src: url('nunito_5.3.0_latin-wght-normal.woff2') format('woff2');
+}
